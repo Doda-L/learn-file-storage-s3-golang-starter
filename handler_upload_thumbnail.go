@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 
+	"encoding/base64"
 	"github.com/bootdotdev/learn-file-storage-s3-golang-starter/internal/auth"
 	"github.com/google/uuid"
 	"io"
@@ -63,17 +64,11 @@ func (cfg *apiConfig) handlerUploadThumbnail(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	//creo la thumbnail struct
-	thumb := thumbnail{
-		data:      data,
-		mediaType: mediaType,
-	}
-
-	//aggiungo la thumbnail alla global map delle thumbnails
-	videoThumbnails[videoID] = thumb
+	//creo la thumbnail e la aggiungo al database
+	immagine_stringata := base64.StdEncoding.EncodeToString(data)
 
 	//modifico l'url dell'immagine del video e lo updato
-	thumbURL := fmt.Sprintf("http://localhost:%v/api/thumbnails/%v", cfg.port, video.ID.String())
+	thumbURL := fmt.Sprintf("data:%s;base64,%s", mediaType, immagine_stringata)
 	video.ThumbnailURL = &thumbURL
 	err = cfg.db.UpdateVideo(video)
 	if err != nil {
