@@ -9,12 +9,15 @@ import (
 	"fmt"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/bootdotdev/learn-file-storage-s3-golang-starter/internal/auth"
+	"github.com/bootdotdev/learn-file-storage-s3-golang-starter/internal/database"
 	"github.com/google/uuid"
 	"io"
 	"mime"
 	"net/http"
 	"os"
 	"os/exec"
+	"strings"
+	"time"
 )
 
 func (cfg *apiConfig) handlerUploadVideo(w http.ResponseWriter, r *http.Request) {
@@ -137,8 +140,8 @@ func (cfg *apiConfig) handlerUploadVideo(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	//modifico il videoURL nel database
-	url := fmt.Sprintf("https://%s.s3.%s.amazonaws.com/%s", cfg.s3Bucket, cfg.s3Region, nome_file)
+	//modifico il videoURL nel database, attraverso un signed URL per accedere agli oggetti del bucket privato
+	url := fmt.Sprintf("%s,%s", cfg.s3Bucket, nome_file)
 	videoDB.VideoURL = &url
 	err = cfg.db.UpdateVideo(videoDB)
 	if err != nil {
@@ -203,4 +206,39 @@ func processVideoForFastStart(filepath string) (string, error) {
 	}
 
 	return new_filepath, nil
+}
+
+func generatePresignedURL(s3Client *s3.Client, bucket, key string, expireTime time.Duration) (string, error) {
+	presignClient := s3.NewPresignClient(s3Client)
+	input := s3.GetObjectInput{
+		Bucket: &bucket,
+		Key:    &key,
+	}
+	oggetto, err := presignClient.PresignGetObject(context.Background(), &input, s3.WithPresignExpires(expireTime))
+	if err != nil {
+		return "", err
+	}
+
+	return oggetto.URL, nil
+}
+
+func (cfg *apiConfig) dbVideoToSignedVideo(video database.Video) (database.Video, error) {
+	if video.VideoURL == nil {
+		return video, nil
+	}
+	videoURL := *(video.VideoURL)
+	metaDati := strings.Split(videoURL, ",")
+	if len(metaDati) != 2 {
+		return video, fmt.Errorf("Error in the bucket,key URL")
+	}
+	bucket := metaDati[0]
+	key := metaDati[1]
+
+	videoURL, err := generatePresignedURL(cfg.s3Client, bucket, key, time.Minute*5)
+	if err != nil {
+		return video, err
+	}
+
+	video.VideoURL = &videoURL
+	return video, nil
 }
