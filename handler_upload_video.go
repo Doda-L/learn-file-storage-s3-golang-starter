@@ -138,7 +138,7 @@ func (cfg *apiConfig) handlerUploadVideo(w http.ResponseWriter, r *http.Request)
 	}
 
 	//modifico il videoURL nel database
-	url := fmt.Sprintf("https://%s.s3.%s.amazonaws.com/%s", cfg.s3Bucket, cfg.s3Region, nome_file)
+	url := fmt.Sprintf("https://%s/%s", cfg.s3CfDistribution, nome_file)
 	videoDB.VideoURL = &url
 	err = cfg.db.UpdateVideo(videoDB)
 	if err != nil {
